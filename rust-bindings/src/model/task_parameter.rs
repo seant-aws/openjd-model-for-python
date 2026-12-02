@@ -535,14 +535,9 @@ pub(crate) fn task_parameter_to_py<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     use pyo3::IntoPyObjectExt;
     match tp {
-        TaskParameter::Int { range, chunks: _ } => {
-            // The runtime crate carries `Option<ResolvedChunks>` on
-            // the `Int` variant, but no resolver path ever populates
-            // it (only `ChunkInt` does). The Python binding mirrors
-            // the runtime *behaviour*: `IntTaskParameter` has no
-            // chunks field at all. If a future code path produces
-            // `Some(_)` here it should construct `ChunkInt` instead;
-            // until then the field is silently ignored.
+        TaskParameter::Int { range } => {
+            // `IntTaskParameter` has no chunks field; a chunked integer
+            // parameter is the `ChunkInt` variant.
             PyIntTaskParameter {
                 range: range.clone(),
             }

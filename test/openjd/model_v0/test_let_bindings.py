@@ -172,7 +172,9 @@ class TestPathFormat:
         symtab = SymbolTable()
 
         # WHEN
-        resolve_let_bindings(symtab=symtab, let_bindings=[self.BINDING], path_format=PathFormat.POSIX)
+        resolve_let_bindings(
+            symtab=symtab, let_bindings=[self.BINDING], path_format=PathFormat.POSIX
+        )
 
         # THEN
         assert str(symtab["x"]) == "/a,/b"
