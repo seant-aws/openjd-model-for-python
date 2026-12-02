@@ -1,3 +1,15 @@
+## 0.19.0 (2026-12-02)
+
+
+### Features
+* Bump openjd-* Rust crates to the openjd-model 0.17.0 release (#29) ([`daae6a7`](https://github.com/seant-aws/openjd-model-for-python/commit/daae6a73a26fe745ed54e37d604135fe44705069))
+* Bump openjd-* Rust crates to the openjd-model 0.17.0 release ([`daae6a7`](https://github.com/seant-aws/openjd-model-for-python/commit/daae6a73a26fe745ed54e37d604135fe44705069))
+* rename apply_let_bindings to resolve_let_bindings ([`fa3c73f`](https://github.com/seant-aws/openjd-model-for-python/commit/fa3c73f08e15f84c7d76e9c3186c743f0017c3b0))
+
+### Bug Fixes
+* Adapt the bindings to fallible ExprType builders and Int params ([`daae6a7`](https://github.com/seant-aws/openjd-model-for-python/commit/daae6a73a26fe745ed54e37d604135fe44705069))
+
+
 ## 0.18.0 (2026-11-26)
 
 
