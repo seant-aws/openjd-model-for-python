@@ -2,7 +2,7 @@ name: Code Quality
 
 on:
   pull_request:
-    branches: [ mainline, release, 'patch_*' ]
+    branches: [ rt-ci, mainline, release, 'patch_*' ]
   workflow_call:
     inputs:
       branch:

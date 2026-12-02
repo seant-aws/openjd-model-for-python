@@ -23,6 +23,11 @@ on:
     # Monday check for a weekly release; the train decides. Pause with the repo variable RELEASE_TRAIN_WEEKLY=false.
     - cron: "17 15 * * 1"
   workflow_dispatch:
+    inputs:
+      release:
+        description: "GitHub-first train only: release what is merged now instead of planning a bump"
+        type: boolean
+        default: false
   push:
     # The default branch: a merged bot PR is reported right away instead of on the next schedule.
     branches: [rt-ci]
@@ -30,8 +35,12 @@ on:
   # from the default branch with the default branch's OIDC subject. The reusable workflow reads only the
   # triggering run's conclusion, head repository, head branch and URL, and goes on only for a successful
   # Publish of this repository's own release branch.
+  #
+  # The GitHub-first train (RELEASE_TRAIN_ENGINE=github) also follows this repository's PR CI ("Code Quality"): a
+  # failed run of its own bot/rt-bump PR asks the train's fix agent. Only the run's ids and conclusion are read; the
+  # gateway re-checks every claim, and nothing of the PR is checked out.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: ["Release: Publish"]
+    workflows: ["Release: Publish", "Code Quality"]
     types: [completed]
 
 # One run at a time per repository; a run that finds nothing to do takes a few seconds.
@@ -42,8 +51,37 @@ concurrency:
 permissions: {}
 
 jobs:
+  # The GitHub-first train: normal releases in GitHub Actions only, AWS only for the fix agent. Runs when the
+  # variable RELEASE_TRAIN_ENGINE is github; the train job below (the gateway-driven train) runs otherwise.
+  github:
+    if: ${{ vars.RELEASE_TRAIN_ENABLED == 'true' && vars.RELEASE_TRAIN_ENGINE == 'github' }}
+    uses: seant-aws/openjd-dot-github/.github/workflows/reusable_release_train_gh.yml@release-train-gh-first # zizmor: ignore[unpinned-uses]
+    permissions:
+      contents: write # push bot/* branches; the rehearsal tag, prerelease and its assets
+      pull-requests: write # the train's PRs, their labels and comments
+      actions: write # live mode: dispatch this repository's own Release: Bump
+      id-token: write # OIDC tokens for the AWS role and the gateway (fix agent only)
+    with:
+      mode: ${{ vars.RELEASE_TRAIN_MODE }}
+      release_branch: rt-ci
+      node: model
+      parents: "crate:openjd-expr crate:openjd-model crate:openjd-sessions"
+      dispatch_repos: "seant-aws/openjd-sessions-for-python seant-aws/openjd-cli seant-aws/deadline-cloud-worker-agent"
+      ci_workflow: "Code Quality"
+      release: ${{ inputs.release == true }}
+    secrets:
+      role_arn: ${{ secrets.RELEASE_TRAIN_ROLE }}
+      # Fork testing: the fork's dispatch token, which also has Pull requests: read and write, opens the train's
+      # PRs so their CI runs. Upstream uses a separate PR-only token of a bot user.
+      pr_token: ${{ secrets.RELEASE_TRAIN_DISPATCH_TOKEN }}
+      dispatch_token_openjd: ${{ secrets.RELEASE_TRAIN_DISPATCH_TOKEN }}
+      dispatch_token_aws_deadline: ${{ secrets.RELEASE_TRAIN_DISPATCH_TOKEN_AWS_DEADLINE }}
+
   train:
-    if: ${{ vars.RELEASE_TRAIN_ENABLED == 'true' }}
+    # The gateway-driven train (RELEASE_TRAIN_ENGINE unset or gateway). It never follows a Code Quality run.
+    if: >-
+      ${{ vars.RELEASE_TRAIN_ENABLED == 'true' && vars.RELEASE_TRAIN_ENGINE != 'github' &&
+      !(github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Code Quality') }}
     # This fork test points at the fork-testing branch: the reusable workflow's PR head plus rehearsal mode.
     uses: seant-aws/openjd-dot-github/.github/workflows/reusable_release_train.yml@release-train-workflow-rehearsal # zizmor: ignore[unpinned-uses]
     permissions:
