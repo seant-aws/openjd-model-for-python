@@ -1039,4 +1039,5 @@ def _add_symbol(into: ScopedSymtabs, scope: ResolutionScope, symbol_name: str) -
     else:
         into[ResolutionScope.TASK].add(symbol_name)
 
+
 # Release-train rehearsal marker: no behaviour change.
