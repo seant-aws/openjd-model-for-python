@@ -737,9 +737,9 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "openjd-expr"
-version = "0.18.0"
+version = "0.18.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8c9eadaa9a4e70a2782b2287b5139418c07e9910b5e64be2ea3960ad3fb88637"
+checksum = "3a69ad1a8af6c2b5c877b909b7092f86e32230d5c3db1282c9929ab9ff5c0f09"
 dependencies = [
  "regex",
  "regex-syntax",
@@ -756,9 +756,9 @@ dependencies = [
 
 [[package]]
 name = "openjd-model"
-version = "0.17.0"
+version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "184f5df4d4ee16358f531703985255eb2370e712ca9a6838d55f3dd4c91c7986"
+checksum = "6396daa61c5f9247a2882cef8d96e980af7c287ec8cbdb3150b888d280701963"
 dependencies = [
  "indexmap",
  "openjd-expr",
@@ -766,6 +766,7 @@ dependencies = [
  "serde",
  "serde-saphyr",
  "serde_json",
+ "serde_path_to_error",
  "thiserror",
 ]
 
@@ -788,9 +789,9 @@ dependencies = [
 
 [[package]]
 name = "openjd-sessions"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97c0b90a25731092d9c797d1c87d34050264c919ba9a792aa617c0ee3430374f"
+checksum = "d6a3de38386cc29320294900b20b2bc128f80558ecbfbea099d11858a8bebe36"
 dependencies = [
  "bitflags",
  "futures-util",
@@ -1445,6 +1446,17 @@ dependencies = [
  "serde",
  "serde_core",
  "zmij",
+]
+
+[[package]]
+name = "serde_path_to_error"
+version = "0.1.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457"
+dependencies = [
+ "itoa",
+ "serde",
+ "serde_core",
 ]
 
 [[package]]
