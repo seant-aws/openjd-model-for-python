@@ -22,7 +22,7 @@ from typing import Any, Iterable
 
 from ._symbol_table import SymbolTable
 
-__all__ = ["resolve_let_bindings"]
+__all__ = ["resolve_let_expressions"]
 
 
 @lru_cache(maxsize=1024)
@@ -43,7 +43,7 @@ def _parse_rhs(rhs: str) -> Any:
     return ExprNode(rhs)
 
 
-def resolve_let_bindings(
+def resolve_let_expressions(
     *, symtab: SymbolTable, let_bindings: Iterable[str], path_format: Any = None
 ) -> None:
     """Evaluate EXPR ``let`` bindings in order, seeding each into ``symtab``.
