@@ -100,9 +100,9 @@ class TestStringOperationCounting:
         """re_search() counts string ops on the input string and pattern."""
         result = parse_expression("re_search('a' * 500, r'b')").evaluate_with_metrics()
         # __mul__: 1 + ceil(500/256)=2 = 3
-        # re_search: 1 + ceil((500+1)/256)=2 = 3
-        # total = 6
-        assert result.operation_count == 6
+        # re_search: 1 + ceil(500/256)=2 + ceil(1/256)=1 = 4
+        # total = 7
+        assert result.operation_count == 7
 
     def test_repr_sh_string(self) -> None:
         """repr_sh() on a string counts string ops."""

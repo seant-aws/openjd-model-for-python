@@ -554,7 +554,7 @@ class TestUnknownSubscript:
         with pytest.raises(ExpressionError) as exc_info:
             evaluate_expression("[1, 2][I]", values=values)
         expected = [
-            "Index must be an integer\n",
+            "Cannot subscript type list[int] with index of type string\n",
             "  [1, 2][I]\n",
             "  ~~~~~~^~~",
         ]
