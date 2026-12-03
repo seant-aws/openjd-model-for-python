@@ -526,6 +526,7 @@ impl PyCallerLimits {
                 max_resolved_data_len,
                 max_eval_memory_bytes,
                 max_eval_operations,
+                ..Default::default()
             },
         }
     }
