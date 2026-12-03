@@ -55,7 +55,7 @@ jobs:
   # variable RELEASE_TRAIN_ENGINE is github; the train job below (the gateway-driven train) runs otherwise.
   github:
     if: ${{ vars.RELEASE_TRAIN_ENABLED == 'true' && vars.RELEASE_TRAIN_ENGINE == 'github' }}
-    uses: seant-aws/openjd-dot-github/.github/workflows/reusable_release_train_gh.yml@release-train-gh-first # zizmor: ignore[unpinned-uses]
+    uses: seant-aws/openjd-dot-github/.github/workflows/reusable_release_train.yml@release-train-fork-test # zizmor: ignore[unpinned-uses]
     permissions:
       contents: write # push bot/* branches; the rehearsal tag, prerelease and its assets
       pull-requests: write # the train's PRs, their labels and comments
@@ -71,9 +71,9 @@ jobs:
       release: ${{ inputs.release == true }}
     secrets:
       role_arn: ${{ secrets.RELEASE_TRAIN_ROLE }}
-      # Fork testing: the fork's dispatch token, which also has Pull requests: read and write, opens the train's
-      # PRs so their CI runs. Upstream uses a separate PR-only token of a bot user.
-      pr_token: ${{ secrets.RELEASE_TRAIN_DISPATCH_TOKEN }}
+      # The PR-only token (RELEASE_TRAIN_PR_TOKEN). Fork testing: the fork's dispatch token, which also has Pull
+      # requests: read and write, stands in until that secret is set. Upstream passes a bot user's PR-only token.
+      pr_token: ${{ secrets.RELEASE_TRAIN_PR_TOKEN || secrets.RELEASE_TRAIN_DISPATCH_TOKEN }}
       dispatch_token_openjd: ${{ secrets.RELEASE_TRAIN_DISPATCH_TOKEN }}
       dispatch_token_aws_deadline: ${{ secrets.RELEASE_TRAIN_DISPATCH_TOKEN_AWS_DEADLINE }}
 
