@@ -1551,7 +1551,8 @@ class TestSimpleActionValidation:
         with pytest.raises(DecodeValidationError) as excinfo:
             decode_job_template(template=template, supported_extensions=_FB1_EXPR)
         assert str(excinfo.value) == (
-            "'jobtemplate-2023-09' failed checks: Failed to parse interpolation expression "
+            "'jobtemplate-2023-09' failed checks: steps[0] -> bash -> script: "
+            "Failed to parse interpolation expression "
             "at [5, 8]. Reason: Braces mismatch.\n  echo {{ \n       ^~"
         )
 

@@ -893,6 +893,11 @@ impl PyEnvironment {
             inner: Environment {
                 name,
                 description: description.map(openjd_model::template::Description),
+                env_parameter_definitions: None,
+                activation: None,
+                host_requirements: None,
+                enable_if: None,
+                exclusive_group: None,
                 script: script.map(|s| s.inner),
                 variables: vars,
             },
@@ -1233,13 +1238,13 @@ impl PyStepDependency {
     #[pyo3(signature = (*, depends_on))]
     fn new(depends_on: String) -> Self {
         PyStepDependency {
-            inner: StepDependency { depends_on },
+            inner: StepDependency::on_step(depends_on),
         }
     }
 
     #[getter]
     fn depends_on(&self) -> &str {
-        &self.inner.depends_on
+        self.inner.step().unwrap_or_default()
     }
 
     #[getter]
@@ -1249,7 +1254,7 @@ impl PyStepDependency {
     }
 
     fn __repr__(&self) -> String {
-        format!("StepDependency(dependsOn={:?})", self.inner.depends_on)
+        format!("StepDependency(dependsOn={:?})", self.depends_on())
     }
 
     #[allow(clippy::type_complexity)]

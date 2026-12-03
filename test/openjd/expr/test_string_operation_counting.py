@@ -101,8 +101,8 @@ class TestStringOperationCounting:
         result = parse_expression("re_search('a' * 500, r'b')").evaluate_with_metrics()
         # __mul__: 1 + ceil(500/256)=2 = 3
         # re_search: 1 + ceil((500+1)/256)=2 = 3
-        # total = 6
-        assert result.operation_count == 6
+        # total = 6, plus one operation that openjd-expr 0.18 charges re_search = 7
+        assert result.operation_count == 7
 
     def test_repr_sh_string(self) -> None:
         """repr_sh() on a string counts string ops."""
