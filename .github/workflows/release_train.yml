@@ -55,7 +55,7 @@ jobs:
   # variable RELEASE_TRAIN_ENGINE is github; the train job below (the gateway-driven train) runs otherwise.
   github:
     if: ${{ vars.RELEASE_TRAIN_ENABLED == 'true' && vars.RELEASE_TRAIN_ENGINE == 'github' }}
-    uses: seant-aws/openjd-dot-github/.github/workflows/reusable_release_train.yml@release-train-fork-test # zizmor: ignore[unpinned-uses]
+    uses: seant-aws/openjd-dot-github/.github/workflows/ojd_release_train.yml@ojd-release-train-fork-test # zizmor: ignore[unpinned-uses]
     permissions:
       contents: write # push bot/* branches; the rehearsal tag, prerelease and its assets
       pull-requests: write # the train's PRs, their labels and comments
