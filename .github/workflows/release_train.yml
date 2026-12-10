@@ -1,46 +1,38 @@
-# The OpenJD release train for this repository. The train runs in AWS and holds no GitHub credential: this
-# workflow asks it what to do (start a train for a new upstream release, push a bot/* branch, open its PR,
-# notice a merge, dispatch Release: Bump) and does the GitHub writes with this job's GITHUB_TOKEN. All the logic
-# and its checks live in the reusable workflow; this caller only sets the triggers and forwards the variables
-# and secrets.
+# The OpenJD release train for this repository, in GitHub Actions only. All the logic and its checks live in the
+# reusable workflow; this caller only sets the triggers and forwards the variables and secrets.
 #
 # Inert until an admin sets the variable RELEASE_TRAIN_ENABLED=true (the job is skipped otherwise).
-# RELEASE_TRAIN_MODE names the train's mode, the secret RELEASE_TRAIN_ROLE the AWS role that may invoke the
-# train's gateway.
+# RELEASE_TRAIN_MODE names the train's mode. The secret SLACK_WEBHOOK_URL is the Slack Workflow webhook for the
+# train's notifications; the optional SLACK_WEBHOOK_URL_ACTION takes the ones someone must act on.
 #
-# A PR the train opens has its CI held until a maintainer approves the run; review and squash-merge it as
-# usual. The merge (a push to the default branch) runs this workflow, which tells the train.
-#
-# What runs it: a merge pushes, the repository's own "Release: Publish" completing, an upstream repository's
-# run after its release (workflow_dispatch), and a person (workflow_dispatch). A run that started or advanced
-# a train waits for the train's next step. The daily schedule is the backstop for an event that went missing.
+# What runs it: the weekly schedule (bump, then release this repository's own merged commits when its
+# semantic-release says they are releasable), a merge to the default branch, this repository's own "Release:
+# Bump", "Release: Publish" and PR CI completing, an upstream repository's run after its release
+# (workflow_dispatch), and a person (workflow_dispatch). Runs wait for each other (the concurrency group), and a
+# second release in the same week is skipped while the release PR is open or once its tag is merged.
 name: Release train
 
 on:
   schedule:
-    # Daily backstop, off the hour.
-    - cron: "17 6 * * *"
-    # Monday check for a weekly release; the train decides. Pause with the repo variable RELEASE_TRAIN_WEEKLY=false.
+    # Weekly, off the hour; the release check decides whether anything is released.
     - cron: "17 15 * * 1"
   workflow_dispatch:
     inputs:
       release:
-        description: "GitHub-first train only: release what is merged now instead of planning a bump"
+        description: "Release what is merged now instead of planning a bump"
+        type: boolean
+        default: false
+      check:
+        description: "Also check whether what is merged is releasable, as the weekly schedule does"
         type: boolean
         default: false
   push:
-    # The default branch: a merged bot PR is reported right away instead of on the next schedule.
+    # The default branch: a merged bot PR is acted on right away instead of on the next schedule.
     branches: [rt-ci]
-  # A release: the train sees it without waiting for the schedule. The run is only a signal: it runs this file
-  # from the default branch with the default branch's OIDC subject. The reusable workflow reads only the
-  # triggering run's conclusion, head repository, head branch and URL, and goes on only for a successful
-  # Publish of this repository's own release branch.
-  #
-  # The GitHub-first train (RELEASE_TRAIN_ENGINE=github) also follows this repository's PR CI ("Code Quality"): a
-  # failed run of its own bot/rt-bump PR asks the train's fix agent. Only the run's ids and conclusion are read; the
-  # gateway re-checks every claim, and nothing of the PR is checked out.
+  # The run is only a signal: it runs this file from the default branch. The reusable workflow reads only the
+  # triggering run's ids, conclusion, head repository and head branch, and nothing of a PR is checked out.
   workflow_run: # zizmor: ignore[dangerous-triggers]
-    workflows: ["Release: Publish", "Code Quality"]
+    workflows: ["Release: Publish", "Release: Bump", "Code Quality"]
     types: [completed]
 
 # One run at a time per repository; a run that finds nothing to do takes a few seconds.
@@ -51,54 +43,28 @@ concurrency:
 permissions: {}
 
 jobs:
-  # The GitHub-first train: normal releases in GitHub Actions only, AWS only for the fix agent. Runs when the
-  # variable RELEASE_TRAIN_ENGINE is github; the train job below (the gateway-driven train) runs otherwise.
-  github:
-    if: ${{ vars.RELEASE_TRAIN_ENABLED == 'true' && vars.RELEASE_TRAIN_ENGINE == 'github' }}
+  train:
+    if: ${{ vars.RELEASE_TRAIN_ENABLED == 'true' }}
     uses: seant-aws/openjd-dot-github/.github/workflows/ojd_release_train.yml@ojd-release-train-fork-test # zizmor: ignore[unpinned-uses]
     permissions:
       contents: write # push bot/* branches; the rehearsal tag, prerelease and its assets
       pull-requests: write # the train's PRs, their labels and comments
-      actions: write # live mode: dispatch this repository's own Release: Bump
-      id-token: write # OIDC tokens for the AWS role and the gateway (fix agent only)
+      actions: write # dispatch this repository's own Release: Bump
     with:
       mode: ${{ vars.RELEASE_TRAIN_MODE }}
+      # This fork test releases from rt-ci (upstream callers keep the default, mainline).
       release_branch: rt-ci
       node: model
       parents: "crate:openjd-expr crate:openjd-model crate:openjd-sessions"
       dispatch_repos: "seant-aws/openjd-sessions-for-python seant-aws/openjd-cli seant-aws/deadline-cloud-worker-agent"
       ci_workflow: "Code Quality"
       release: ${{ inputs.release == true }}
+      check: ${{ inputs.check == true }}
     secrets:
-      role_arn: ${{ secrets.RELEASE_TRAIN_ROLE }}
       # The PR-only token (RELEASE_TRAIN_PR_TOKEN). Fork testing: the fork's dispatch token, which also has Pull
       # requests: read and write, stands in until that secret is set. Upstream passes a bot user's PR-only token.
       pr_token: ${{ secrets.RELEASE_TRAIN_PR_TOKEN || secrets.RELEASE_TRAIN_DISPATCH_TOKEN }}
       dispatch_token_openjd: ${{ secrets.RELEASE_TRAIN_DISPATCH_TOKEN }}
       dispatch_token_aws_deadline: ${{ secrets.RELEASE_TRAIN_DISPATCH_TOKEN_AWS_DEADLINE }}
-
-  train:
-    # The gateway-driven train (RELEASE_TRAIN_ENGINE unset or gateway). It never follows a Code Quality run.
-    if: >-
-      ${{ vars.RELEASE_TRAIN_ENABLED == 'true' && vars.RELEASE_TRAIN_ENGINE != 'github' &&
-      !(github.event_name == 'workflow_run' && github.event.workflow_run.name == 'Code Quality') }}
-    # This fork test points at the fork-testing branch: the reusable workflow's PR head plus rehearsal mode.
-    uses: seant-aws/openjd-dot-github/.github/workflows/reusable_release_train.yml@release-train-workflow-rehearsal # zizmor: ignore[unpinned-uses]
-    permissions:
-      contents: write # push bot/* branches
-      pull-requests: write # open and update the train's PRs and their labels
-      actions: write # dispatch this repository's own Release: Bump
-      id-token: write # OIDC tokens for the AWS role and the gateway
-    with:
-      mode: ${{ vars.RELEASE_TRAIN_MODE }}
-      # This fork test releases from rt-ci (upstream callers keep the default, mainline).
-      release_branch: rt-ci
-      # The repositories this one may start after a release (also on the train's own allowlist).
-      dispatch_repos: "seant-aws/openjd-sessions-for-python seant-aws/openjd-cli seant-aws/deadline-cloud-worker-agent"
-    secrets:
-      role_arn: ${{ secrets.RELEASE_TRAIN_ROLE }}
-      # Bot-owned, Actions-only dispatch tokens, one per organization, used only by the dispatch step to run
-      # release_train.yml in dispatch_repos. Optional: without an organization's token its repositories pick a
-      # release up on their daily run.
-      dispatch_token_openjd: ${{ secrets.RELEASE_TRAIN_DISPATCH_TOKEN }}
-      dispatch_token_aws_deadline: ${{ secrets.RELEASE_TRAIN_DISPATCH_TOKEN_AWS_DEADLINE }}
+      slack_webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+      slack_webhook_action: ${{ secrets.SLACK_WEBHOOK_URL_ACTION }}
