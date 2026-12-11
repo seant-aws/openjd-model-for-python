@@ -1,3 +1,10 @@
+## 0.24.0 (2026-12-11)
+
+
+### Features
+* rename the supported_extensions keyword of RevisionExtensions to extensions ([`6e7d9d9`](https://github.com/seant-aws/openjd-model-for-python/commit/6e7d9d96d655eb84b1cd3c347fc87593547c7762))
+
+
 ## 0.23.0 (2026-12-11)
 
 
