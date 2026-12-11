@@ -1,3 +1,10 @@
+## 0.21.0 (2026-12-11)
+
+
+### Features
+* mark the ojd_release_train.yml fork test's breaking release ([`0907f17`](https://github.com/seant-aws/openjd-model-for-python/commit/0907f179a12de7d38ed57238e21340d0af6e3bf6))
+
+
 ## 0.20.0 (2026-12-03)
 
 
