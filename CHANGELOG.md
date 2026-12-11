@@ -1,3 +1,10 @@
+## 0.23.0 (2026-12-11)
+
+
+### Features
+* Bump openjd-* Rust crates to the openjd-model 0.18.0 release (#38) ([`5b3b124`](https://github.com/seant-aws/openjd-model-for-python/commit/5b3b1243039048b16196fbc47c48373b3bfe79c4))
+
+
 ## 0.22.0 (2026-12-11)
 
 
