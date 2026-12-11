@@ -1,3 +1,10 @@
+## 0.22.0 (2026-12-11)
+
+
+### Features
+* rename the let_bindings keyword of resolve_let_expressions to bindings ([`61e2ac0`](https://github.com/seant-aws/openjd-model-for-python/commit/61e2ac0894db3a6d3b1fc27fa75a9349bc75d6af))
+
+
 ## 0.21.0 (2026-12-11)
 
 
