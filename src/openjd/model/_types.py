@@ -471,18 +471,18 @@ class RevisionExtensions:
     """
 
     def __init__(
-        self, *, spec_rev: SpecificationRevision, supported_extensions: Optional[Iterable[str]]
+        self, *, spec_rev: SpecificationRevision, extensions: Optional[Iterable[str]]
     ) -> None:
         """
         Initialize a RevisionExtensions instance.
 
         Args:
             spec_rev: The specification revision to use.
-            supported_extensions: An optional iterable of extension names that are supported.
-                                 If None, an empty set will be used.
+            extensions: An optional iterable of extension names that are supported.
+                        If None, an empty set will be used.
         """
         self.spec_rev = spec_rev
-        self.extensions = set(supported_extensions or [])
+        self.extensions = set(extensions or [])
 
 
 class ModelParsingContextInterface(ABC):
@@ -551,5 +551,5 @@ class ModelParsingContextInterface(ABC):
                                  If None, an empty set will be used.
         """
         self.revision_extensions = RevisionExtensions(
-            spec_rev=spec_rev, supported_extensions=supported_extensions
+            spec_rev=spec_rev, extensions=supported_extensions
         )
