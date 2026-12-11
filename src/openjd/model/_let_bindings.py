@@ -44,11 +44,11 @@ def _parse_rhs(rhs: str) -> Any:
 
 
 def resolve_let_expressions(
-    *, symtab: SymbolTable, let_bindings: Iterable[str], path_format: Any = None
+    *, symtab: SymbolTable, bindings: Iterable[str], path_format: Any = None
 ) -> None:
     """Evaluate EXPR ``let`` bindings in order, seeding each into ``symtab``.
 
-    ``let_bindings`` is an ordered list of ``"name = expression"`` strings.
+    ``bindings`` is an ordered list of ``"name = expression"`` strings.
     Each RHS is evaluated against the symbol table built so far (so later
     bindings can reference earlier ones), and the engine's typed result is
     stored under the bound name — a let-bound path stays a path for property
@@ -74,7 +74,7 @@ def resolve_let_expressions(
         ValueError: if a binding's expression fails to parse or evaluate;
             the message names the binding.
     """
-    for binding in let_bindings:
+    for binding in bindings:
         name, sep, rhs = binding.partition("=")
         name = name.strip()
         rhs = rhs.strip()

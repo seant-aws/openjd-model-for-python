@@ -24,7 +24,7 @@ class TestEvaluateLetBindings:
         symtab = SymbolTable()
 
         # WHEN
-        resolve_let_expressions(symtab=symtab, let_bindings=["End = 1 + 9"])
+        resolve_let_expressions(symtab=symtab, bindings=["End = 1 + 9"])
 
         # THEN
         assert "End" in symtab
@@ -37,7 +37,7 @@ class TestEvaluateLetBindings:
 
         resolve_let_expressions(
             symtab=symtab,
-            let_bindings=[
+            bindings=[
                 "A = 10 + 1",
                 "B = A * 2",
                 "C = A + B",
@@ -55,7 +55,7 @@ class TestEvaluateLetBindings:
         symtab["Param.X"] = 10
         symtab.expr_types["Param.X"] = "INT"
 
-        resolve_let_expressions(symtab=symtab, let_bindings=["Doubled = Param.X * 2"])
+        resolve_let_expressions(symtab=symtab, bindings=["Doubled = Param.X * 2"])
 
         assert symtab["Doubled"].item() == 20
 
@@ -64,7 +64,7 @@ class TestEvaluateLetBindings:
         # declared trailing zeros survive str() coercion (RFC 0005).
         symtab = SymbolTable()
 
-        resolve_let_expressions(symtab=symtab, let_bindings=["F = 1.50"])
+        resolve_let_expressions(symtab=symtab, bindings=["F = 1.50"])
 
         assert str(symtab["F"]) == "1.50"
 
@@ -75,7 +75,7 @@ class TestEvaluateLetBindings:
 
         resolve_let_expressions(
             symtab=symtab,
-            let_bindings=[
+            bindings=[
                 "P = path('/a/b/render.exr')",
                 "N = P.name",
             ],
@@ -98,7 +98,7 @@ class TestEvaluateLetBindings:
         # raising or seeding anything.
         symtab = SymbolTable()
 
-        resolve_let_expressions(symtab=symtab, let_bindings=[binding])
+        resolve_let_expressions(symtab=symtab, bindings=[binding])
 
         assert len(symtab.symbols) == 0
 
@@ -108,7 +108,7 @@ class TestEvaluateLetBindings:
         symtab = SymbolTable()
 
         with pytest.raises(ValueError) as excinfo:
-            resolve_let_expressions(symtab=symtab, let_bindings=["X = Undefined.Y + 1"])
+            resolve_let_expressions(symtab=symtab, bindings=["X = Undefined.Y + 1"])
 
         assert str(excinfo.value).startswith("let binding 'X':")
 
@@ -118,7 +118,7 @@ class TestEvaluateLetBindings:
         symtab = SymbolTable()
 
         with pytest.raises(ValueError) as excinfo:
-            resolve_let_expressions(symtab=symtab, let_bindings=["Bad = 1 +"])
+            resolve_let_expressions(symtab=symtab, bindings=["Bad = 1 +"])
 
         assert str(excinfo.value).startswith("let binding 'Bad':")
 
@@ -128,12 +128,12 @@ class TestEvaluateLetBindings:
         # parses once and hits the cache thereafter.
         _parse_rhs.cache_clear()
 
-        resolve_let_expressions(symtab=SymbolTable(), let_bindings=["A = 2 + 3"])
+        resolve_let_expressions(symtab=SymbolTable(), bindings=["A = 2 + 3"])
         info = _parse_rhs.cache_info()
         assert info.misses == 1
         assert info.hits == 0
 
-        resolve_let_expressions(symtab=SymbolTable(), let_bindings=["A = 2 + 3"])
+        resolve_let_expressions(symtab=SymbolTable(), bindings=["A = 2 + 3"])
         info = _parse_rhs.cache_info()
         assert info.misses == 1
         assert info.hits == 1
@@ -145,7 +145,7 @@ class TestEvaluateLetBindings:
 
         for _ in range(2):
             with pytest.raises(ValueError) as excinfo:
-                resolve_let_expressions(symtab=SymbolTable(), let_bindings=["Bad = 1 +"])
+                resolve_let_expressions(symtab=SymbolTable(), bindings=["Bad = 1 +"])
             assert str(excinfo.value).startswith("let binding 'Bad':")
 
         info = _parse_rhs.cache_info()
@@ -173,7 +173,7 @@ class TestPathFormat:
 
         # WHEN
         resolve_let_expressions(
-            symtab=symtab, let_bindings=[self.BINDING], path_format=PathFormat.POSIX
+            symtab=symtab, bindings=[self.BINDING], path_format=PathFormat.POSIX
         )
 
         # THEN
@@ -190,7 +190,7 @@ class TestPathFormat:
 
         # WHEN
         resolve_let_expressions(
-            symtab=symtab, let_bindings=[self.BINDING], path_format=PathFormat.WINDOWS
+            symtab=symtab, bindings=[self.BINDING], path_format=PathFormat.WINDOWS
         )
 
         # THEN
@@ -205,7 +205,7 @@ class TestPathFormat:
         symtab = SymbolTable()
 
         # WHEN
-        resolve_let_expressions(symtab=symtab, let_bindings=[self.BINDING])
+        resolve_let_expressions(symtab=symtab, bindings=[self.BINDING])
 
         # THEN
         expected = "\\a,\\b" if os.name == "nt" else "/a,/b"

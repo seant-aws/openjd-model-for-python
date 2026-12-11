@@ -3612,7 +3612,7 @@ class StepTemplate(OpenJDModel_v2023_09):
             from .._let_bindings import resolve_let_expressions
 
             resolve_let_expressions(
-                symtab=step_symtab, let_bindings=self.let, path_format=PathFormat.POSIX
+                symtab=step_symtab, bindings=self.let, path_format=PathFormat.POSIX
             )
         return step_symtab
 
