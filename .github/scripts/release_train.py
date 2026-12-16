@@ -1137,7 +1137,7 @@ class Train:
             ):
                 return f"{branch} was declined by a human"
             new: dict[str, Any] = self.open_bump_pr(key, tgt)
-            return f"opened #{new['number']}"
+            return "dry run" if self.dry_run else f"opened #{new['number']}"
         if self.pins(key, str(pr["head"]["sha"])) == tgt:
             return f"#{pr['number']} is current"
         if not self.human_touched(key, pr):
