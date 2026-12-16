@@ -565,6 +565,19 @@ def window(
     return max(parse_time(str(last["run_started_at"])), now - WINDOW_CAP), int(last["id"])
 
 
+def crash_should_post(runs: list[dict[str, Any]], run_id: int) -> bool:
+    """A crash is posted once: when the newest earlier run that ran (not a dry run, not skipped while the train was
+    disabled) succeeded, or there is none. `runs` is newest first."""
+    ran: list[dict[str, Any]] = [
+        r
+        for r in runs
+        if int(r["id"]) != run_id
+        and r.get("conclusion") != "skipped"
+        and not str(r.get("display_title", "")).endswith(DRY_SUFFIX)
+    ]
+    return not ran or ran[0].get("conclusion") == "success"
+
+
 def epoch(runs: list[dict[str, Any]], now: datetime, kickoff_now: bool) -> datetime:
     """E: the latest weekly kickoff time, or the start of a later (non-dry) kickoff run; this run's own start when
     it is a kickoff run."""
@@ -1650,15 +1663,10 @@ def main(argv: list[str]) -> int:
     run_id: int = int(os.environ["GITHUB_RUN_ID"])
     if argv[1:] == ["crash"]:
         # The script failed before or while posting: post once, when the previous non-dry run succeeded.
-        runs: list[dict[str, Any]] = [
-            r
-            for r in own.get(
-                f"/repos/{own_repo}/actions/workflows/{SELF_WORKFLOW}/runs"
-                f"?status=completed&per_page=20"
-            )["workflow_runs"]
-            if int(r["id"]) != run_id and not str(r.get("display_title", "")).endswith(DRY_SUFFIX)
-        ]
-        if not runs or runs[0].get("conclusion") == "success":
+        runs: list[dict[str, Any]] = own.get(
+            f"/repos/{own_repo}/actions/workflows/{SELF_WORKFLOW}/runs?status=completed&per_page=20"
+        )["workflow_runs"]
+        if crash_should_post(runs, run_id):
             slack.post(
                 slack.payload(
                     "workflow_error",
