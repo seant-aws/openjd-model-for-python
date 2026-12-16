@@ -1,10 +1,13 @@
+# Fork testing only (not for upstream): "Release: Publish" on this fork's rt-ci branch. A merged
+# chore(release): X.Y.Z commit becomes tag X.Y.Z and a GitHub prerelease with the sdist and wheel attached
+# (fork CI installs rehearsal parents from them). Nothing goes to PyPI.
 name: "Release: Publish"
 run-name: "Release: ${{ github.event.head_commit.message || inputs.tag }}"
 
 on:
   push:
     branches:
-      - mainline
+      - rt-ci
     paths:
       - CHANGELOG.md
   workflow_dispatch:
@@ -17,53 +20,44 @@ on:
 concurrency:
   group: release
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  TagRelease:
-    uses: OpenJobDescription/.github/.github/workflows/reusable_tag_release.yml@mainline
-    secrets: inherit
-    with:
-      tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}
-
-  UnitTests:
-    name: Unit Tests
-    needs: TagRelease
-    uses: ./.github/workflows/code_quality.yml
-    with:
-      tag: ${{ needs.TagRelease.outputs.tag }}
-
-  PreRelease:
-    needs: [TagRelease, UnitTests]
-    uses: OpenJobDescription/.github/.github/workflows/reusable_maturin_prerelease.yml@mainline
-    secrets: inherit
-    with:
-      tag: ${{ needs.TagRelease.outputs.tag }}
-
-  Release:
-    needs: [TagRelease, PreRelease]
-    uses: OpenJobDescription/.github/.github/workflows/reusable_release.yml@mainline
-    secrets: inherit
-    permissions:
-      id-token: write
-      contents: write
-    with:
-      tag: ${{ needs.TagRelease.outputs.tag }}
-
-  # PyPI does not support reusable workflows yet
-  # See https://github.com/pypi/warehouse/issues/11096
-  PublishToPyPI:
-    needs: [TagRelease, Release, PreRelease]
+  Publish:
+    if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.event.head_commit.message, 'chore(release):') }}
     runs-on: ubuntu-latest
-    environment: release
+    timeout-minutes: 40
     permissions:
-      id-token: write
+      contents: write # the tag, the prerelease and its assets
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          name: build-artifact
-      - name: Publish to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
-          packages-dir: dist
+          python-version: "3.13"
+
+      - name: Tag, build and publish the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MESSAGE: ${{ github.event.head_commit.message }}
+          INPUT_TAG: ${{ inputs.tag }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$INPUT_TAG" ]]; then
+            VERSION="$INPUT_TAG"
+          else
+            VERSION=$(head -n1 <<<"$MESSAGE" | sed -nE 's/^chore\(release\): ([0-9]+\.[0-9]+\.[0-9]+)( \(#[0-9]+\))?$/\1/p')
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The commit names no chore(release): X.Y.Z version."
+            exit 1
+          fi
+          pip install --quiet build
+          SETUPTOOLS_SCM_PRETEND_VERSION="$VERSION" python -m build --sdist --wheel --outdir "$RUNNER_TEMP/dist"
+          python .github/scripts/get_latest_changelog.py > "$RUNNER_TEMP/notes.md"
+          gh release create "$VERSION" "$RUNNER_TEMP"/dist/* --prerelease --target "$SHA" \
+            --title "$VERSION (release-train rehearsal, not an official release)" --notes-file "$RUNNER_TEMP/notes.md"
