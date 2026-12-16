@@ -145,6 +145,7 @@ class Hub:
                 "ci": [],
                 "jobs": {},
                 "compare": {},
+                "logs": {},
             }
         self.data[SESSIONS]["files"][("0.15.0", "pyproject.toml")] = SESSIONS_PY
         self.own_runs: list[dict[str, Any]] = [
@@ -161,12 +162,16 @@ class Hub:
         )
         self._polls: int = 0
         self.fail: dict[str, int] = {}  # path regex -> HTTP status raised for a GET
+        self.user_reads: int = 0
 
     def repo(self, full: str) -> dict[str, Any]:
         return self.data[full]
 
     def get(self, path: str) -> Any:
         return self.request("GET", path)
+
+    def text(self, path: str) -> str:
+        return str(self.request("GET", path))
 
     def request(self, method: str, path: str, body: Any = None) -> Any:
         for pattern, status in self.fail.items():
@@ -175,6 +180,7 @@ class Hub:
         if method != "GET":
             self.writes.append((method, path, body))
         if path == "/user":
+            self.user_reads += 1
             return {"login": BOT, "id": 7}
         m = re.fullmatch(r"/repos/([^/]+/[^/]+)(/.*)", path)
         assert m, path
@@ -193,8 +199,24 @@ class Hub:
         if rest.startswith("/releases"):
             return d["releases"]
         if rest.startswith("/pulls?state="):
-            state: str = rest.split("state=")[1].split("&")[0]
-            return [p for p in d["pulls"] if p["state"] == state]
+            query: dict[str, str] = dict(q.split("=", 1) for q in rest.split("?", 1)[1].split("&"))
+            found: list[dict[str, Any]] = [
+                p
+                for p in d["pulls"]
+                if p["state"] == query["state"]
+                and (
+                    "head" not in query
+                    or query["head"] == f"{full.split('/')[0]}:{p['head']['ref']}"
+                )
+            ]
+            # Newest update first, a page at a time, as GitHub answers `sort=updated&direction=desc`.
+            found.sort(key=lambda p: str(p.get("updated_at") or p["created_at"]), reverse=True)
+            size, page = int(query.get("per_page", "30")), int(query.get("page", "1"))
+            return found[(page - 1) * size : page * size]
+        if c := re.fullmatch(r"/actions/jobs/(\d+)/logs", rest):
+            if int(c.group(1)) not in d["logs"]:
+                raise rt.ApiError(404, "no log")
+            return d["logs"][int(c.group(1))]
         if (w := re.fullmatch(r"/actions/workflows/([^/]+)/runs.*", rest)) and method == "GET":
             if w.group(1) == rt.BUMP_WORKFLOW and "per_page=10" in rest:
                 self._polls += 1
@@ -714,6 +736,21 @@ def test_edge_supersedes_an_untouched_pr_with_older_pins() -> None:
     assert "superseded by #" in hub.wrote("POST", f"{SESSIONS}/issues/7/comments")[0]["body"]
 
 
+def test_edge_supersedes_every_untouched_open_train_pr_and_keeps_a_touched_one() -> None:
+    hub = Hub()
+    hub.repo(MODEL)["releases"].append(release("0.17.0", T - timedelta(days=2)))
+    for number in (5, 6, 7):
+        p = _open_train_pr(hub, SESSIONS, number=number, sha="old")
+        p["head"]["ref"] = f"release-train/bump-0000000{number}"
+    hub.repo(SESSIONS)["files"][("old", "pyproject.toml")] = SESSIONS_PY
+    hub.repo(SESSIONS)["commits"][6] = [{"author": {"login": "a-person"}}]
+    train = make(hub)
+    train.run()
+    assert len(hub.wrote("POST", f"{SESSIONS}/pulls")) == 1
+    closed = [p for m, p, b in hub.writes if m == "PATCH" and b == {"state": "closed"}]
+    assert sorted(closed) == [f"/repos/{SESSIONS}/pulls/5", f"/repos/{SESSIONS}/pulls/7"]
+
+
 def test_edge_posts_stale_once_for_a_human_touched_pr_when_a_parent_releases() -> None:
     hub = Hub()
     hub.repo(MODEL)["releases"].append(release("0.17.0", T - timedelta(minutes=4)))
@@ -801,6 +838,53 @@ def test_a_merged_bump_pr_dispatches_release_bump_once_and_children_wait() -> No
     assert hub.wrote("POST", f"{SESSIONS}/pulls") == []
 
 
+def test_a_merged_bump_pr_behind_many_newer_closed_prs_is_still_found() -> None:
+    hub = Hub()
+    _merged_model_pr(hub)
+    for n in range(300, 460):  # dependabot churn updated after the merge
+        p = pr(n, f"dependabot/{n}", MODEL, T - timedelta(hours=1), state="closed")
+        p["updated_at"] = iso(T - timedelta(minutes=30))
+        hub.repo(MODEL)["pulls"].append(p)
+    train = make(hub)
+    train.run()
+    assert hub.wrote("POST", f"{MODEL}/actions/workflows/release_bump.yml/dispatches") == [
+        {"ref": "mainline"}
+    ]
+
+
+def test_opening_a_bump_pr_reads_the_user_once() -> None:
+    hub = Hub()
+    _model_0_16(hub)
+    make(hub).run()
+    assert len(hub.wrote("POST", f"{SESSIONS}/pulls")) == 1 and hub.user_reads == 1
+
+
+def test_http_follows_a_redirect_without_the_token_on_another_host() -> None:
+    seen: list[tuple[str, str | None]] = []
+
+    class Body(io.BytesIO):
+        def __enter__(self) -> Body:
+            return self
+
+        def __exit__(self, *a: object) -> None:
+            return None
+
+    def opener(req: Any, timeout: float) -> Any:
+        seen.append((req.full_url, req.get_header("Authorization")))
+        if "api.github.com" in req.full_url:
+            raise urllib.error.HTTPError(
+                req.full_url, 302, "Found", {"Location": "https://blob.example/log?sig=x"}, None  # type: ignore[arg-type]
+            )
+        return Body(b"the log")
+
+    gh = rt.Gh("secret", rt.Http(opener=opener))
+    assert gh.text("/repos/o/r/actions/jobs/1/logs") == "the log"
+    assert seen == [
+        ("https://api.github.com/repos/o/r/actions/jobs/1/logs", "Bearer secret"),
+        ("https://blob.example/log?sig=x", None),
+    ]
+
+
 def test_no_second_dispatch_when_a_bump_ran_after_the_merge() -> None:
     hub = Hub()
     _merged_model_pr(hub)
@@ -812,18 +896,68 @@ def test_no_second_dispatch_when_a_bump_ran_after_the_merge() -> None:
     assert hub.wrote("POST", "/dispatches") == []
 
 
-def test_a_bump_that_released_nothing_settles_the_parent() -> None:
+NO_RELEASE_LOG: str = (
+    "2026-12-16T01:21:33.1397638Z            INFO     No release will be made     algorithm.py:392\n"
+    "2026-12-16T01:21:33.1418214Z No release will be made, 0.15.0 has already been released!\n"
+    "2026-12-16T01:21:33.2056740Z ##[error]Process completed with exit code 2.\n"
+)
+
+
+def _failed_bump(
+    hub: Hub,
+    conclusion: str = "failure",
+    step: str = "NextSemver",
+    log: str | None = NO_RELEASE_LOG,
+) -> None:
+    """model's Release: Bump after the merged bump PR, finished in this run's window (run ids from 1000 are
+    the repository's own, not the train's)."""
+    hub.repo(MODEL)["runs"][rt.BUMP_WORKFLOW] = [
+        run(5100, T - timedelta(minutes=6), conclusion=conclusion)
+    ]
+    steps: list[dict[str, Any]] = [
+        {"name": "Set up job", "conclusion": "success"},
+        {"name": step, "conclusion": "failure"},
+    ]
+    hub.repo(MODEL)["jobs"][5100] = [{"id": 510, "conclusion": "failure", "steps": steps}]
+    if log is not None:
+        hub.repo(MODEL)["logs"][510] = log
+
+
+@pytest.mark.parametrize("step", ["NextSemver", "Open the release PR"])
+def test_a_bump_that_released_nothing_settles_the_parent_and_is_not_an_error(step: str) -> None:
     hub = Hub()
     _merged_model_pr(hub)
-    hub.repo(MODEL)["runs"][rt.BUMP_WORKFLOW] = [
-        run(51, T - timedelta(hours=1), conclusion="failure")
-    ]
+    _failed_bump(hub, step=step)
     _model_0_16(hub)
     train = make(hub)
     train.run()
     assert [p["title"] for p in hub.wrote("POST", f"{SESSIONS}/pulls")] == [
         "feat!: Require openjd-model 0.16"
     ]
+    assert ("workflow_error", MODEL) not in events(train)
+
+
+@pytest.mark.parametrize(
+    "conclusion, step, log",
+    [
+        pytest.param("failure", "NextSemver", "error: push rejected\n", id="other-error"),
+        pytest.param("failure", "PushPR", NO_RELEASE_LOG, id="other-step"),
+        pytest.param("failure", "NextSemver", None, id="log-unreadable"),
+        pytest.param("cancelled", "NextSemver", NO_RELEASE_LOG, id="cancelled"),
+    ],
+)
+def test_a_bump_that_failed_otherwise_holds_the_children_and_posts_once(
+    conclusion: str, step: str, log: str | None
+) -> None:
+    hub = Hub()
+    _merged_model_pr(hub)
+    _failed_bump(hub, conclusion, step, log)
+    _model_0_16(hub)
+    train = make(hub)
+    train.run()
+    assert hub.wrote("POST", f"{SESSIONS}/pulls") == []
+    assert any("sessions: waiting for model" in line for line in train.log)
+    assert events(train).count(("workflow_error", MODEL)) == 1
 
 
 def test_a_release_after_the_merge_settles_the_parent() -> None:
@@ -951,9 +1085,31 @@ def test_a_repo_already_failing_in_the_previous_run_is_not_reposted() -> None:
     assert events(train) == []
 
 
-def test_an_error_while_notifying_fails_the_run() -> None:
+def test_a_repo_whose_every_read_fails_is_annotated_and_the_others_progress_c2(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    hub, reg = Hub(), Reg()
+    reg.crates["openjd-expr"] = "0.18.2"
+    hub.repo(SESSIONS)["releases"].append(release("0.15.1", T - timedelta(minutes=5)))
+    hub.repo(SESSIONS)["files"][("0.15.1", "pyproject.toml")] = SESSIONS_PY
+    hub.fail[rf"^/repos/{CLI}/"] = 401  # an expired token for one repository
+    train = make(hub, reg)
+    assert train.run() == 0
+    assert (
+        "::warning title=release-train-error::cli: ApiError: GET /repos/" in capsys.readouterr().out
+    )
+    assert len(hub.wrote("POST", f"{MODEL}/pulls")) == 1
+    assert events(train) == [("released", SESSIONS), ("workflow_error", CLI)]
+    hub.annotations[99] = [{"title": "release-train-error", "message": "cli: ApiError: old"}]
+    hub.writes.clear()
+    again = make(hub, reg)
+    assert again.run() == 0
+    assert ("workflow_error", CLI) not in events(again)
+
+
+def test_an_error_reading_the_trains_own_runs_fails_the_run() -> None:
     hub = Hub()
-    hub.fail[rf"{CLI}/releases"] = 502
+    hub.fail[rf"^/repos/{OWN}/actions/workflows/{rt.SELF_WORKFLOW}/runs"] = 502
     with pytest.raises(rt.ApiError):
         make(hub).run()
 

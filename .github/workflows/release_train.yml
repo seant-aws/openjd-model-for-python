@@ -11,6 +11,11 @@
 # Secrets: RELEASE_TRAIN_TOKEN (OpenJobDescription: model, sessions, cli) and RELEASE_TRAIN_TOKEN_AWS_DEADLINE
 # (aws-deadline: the worker agent), fine-grained tokens with Contents, Pull requests and Actions read/write;
 # SLACK_WEBHOOK_URL and SLACK_WEBHOOK_URL_ACTION (the posts someone must act on).
+#
+# Known trade-off: the openjd-model crate bump (cargo update, cargo-about, scripts/check_third_party_licenses.sh)
+# and the kickoff check (each repository's semantic-release --print-tag) run repository and crates.io code in this
+# job, which holds the secrets. Those processes get an environment without the tokens and webhooks, but they share
+# the runner. One job keeps the workflow simple; split the job if that exposure is not acceptable.
 name: Release train
 run-name: ${{ inputs.kickoff && 'Release train kickoff' || 'Release train poll' }}${{ inputs.dry_run && ' (dry run)' || '' }}
 

@@ -83,6 +83,20 @@ RELEASE_PR = re.compile(r"chore\(release\): (\d+\.\d+\.\d+)")
 VERSION_TAG = re.compile(r"\d+\.\d+\.\d+")
 CRATE_TAG = re.compile(r"(openjd-[a-z-]+)-v(\d+\.\d+\.\d+)")
 PRINT_TAG = re.compile(r"v?\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]{1,60})?")
+# The Release: Bump step that runs `semantic-release --strict version` (upstream reusable bump; the fork rehearsal
+# shim), and what that command prints when it exits 2 because nothing is releasable.
+VERSION_STEPS: tuple[str, ...] = ("NextSemver", "Open the release PR")
+NO_RELEASE = re.compile(r"No release will be made, \S+ has already been released!")
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+CARGO_ABOUT: str = "0.9.3"
+# A Release: Bump or Release: Publish run that ended like this is posted (unless the Bump released nothing).
+RUN_ENDS: dict[str, str] = {
+    "failure": "failed",
+    "cancelled": "was cancelled",
+    "timed_out": "timed out",
+    "startup_failure": "failed to start",
+}
+CLOSED_PAGES: int = 5  # closed PRs are read newest update first, at most this many pages of 100
 TOKEN = "RELEASE_TRAIN_TOKEN"
 TOKEN_AWS_DEADLINE = "RELEASE_TRAIN_TOKEN_AWS_DEADLINE"
 ORDER: tuple[str, ...] = ("rs", "model", "sessions", "cli", "wa")
@@ -108,9 +122,8 @@ class Repo:
 class Profile:
     name: str
     repos: dict[str, Repo]
-    prereleases: (
-        bool  # whether a GitHub prerelease counts as a release (the fork's rehearsal releases)
-    )
+    # Whether a GitHub prerelease counts as a release (the fork's rehearsal releases).
+    prereleases: bool
     registry_gate: bool  # whether a Python parent must be on PyPI before a child bumps to it
 
 
@@ -191,18 +204,34 @@ class ApiError(Exception):
 Opener = Callable[..., Any]
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None  # Http follows a redirect itself, so the token never goes to another host
+
+
 class Http:
-    """JSON over HTTPS. A GET is retried 3 times on a 5xx, 429 or connection error; a write is sent once, because
-    a write answered with an error may still have landed (a second dispatch would start a second Release: Bump).
-    """
+    """JSON (or text) over HTTPS. A GET is retried 3 times on a 5xx, 429 or connection error; a write is sent
+    once, because a write answered with an error may still have landed (a second dispatch would start a second
+    Release: Bump). A GET follows a redirect, without the headers when it leaves the host (a job log is served
+    from a signed storage URL)."""
 
     def __init__(
-        self, opener: Opener = urllib.request.urlopen, sleep: Callable[[float], None] = time.sleep
+        self,
+        opener: Opener = urllib.request.build_opener(_NoRedirect()).open,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self.opener = opener
         self.sleep = sleep
 
-    def call(self, method: str, url: str, headers: dict[str, str], body: Any = None) -> Any:
+    def call(
+        self,
+        method: str,
+        url: str,
+        headers: dict[str, str],
+        body: Any = None,
+        raw: bool = False,
+        hops: int = 0,
+    ) -> Any:
         data: bytes | None = json.dumps(body).encode() if body is not None else None
         shown: str = f"{method} {urllib.parse.urlsplit(url).path}"
         attempts: int = 3 if method == "GET" else 1
@@ -215,9 +244,23 @@ class Http:
             )
             try:
                 with self.opener(req, timeout=30) as resp:
-                    text: str = resp.read().decode()
+                    text: str = resp.read().decode("utf-8", "replace")
+                if raw:
+                    return text
                 return json.loads(text) if text.strip() else None
             except urllib.error.HTTPError as e:
+                location: str | None = e.headers.get("Location") if e.headers else None
+                if (
+                    e.code in (301, 302, 303, 307, 308)
+                    and location
+                    and method == "GET"
+                    and hops < 3
+                ):
+                    nxt: str = urllib.parse.urljoin(url, location)
+                    same: bool = (
+                        urllib.parse.urlsplit(nxt).netloc == urllib.parse.urlsplit(url).netloc
+                    )
+                    return self.call("GET", nxt, headers if same else {}, raw=raw, hops=hops + 1)
                 if (e.code < 500 and e.code != 429) or attempt == attempts:
                     raise ApiError(e.code, f"{shown}: HTTP {e.code}") from None
             except (urllib.error.URLError, TimeoutError, OSError) as e:
@@ -244,6 +287,9 @@ class Gh:
 
     def get(self, path: str) -> Any:
         return self.request("GET", path)
+
+    def text(self, path: str) -> str:
+        return str(self._http.call("GET", f"{self._base}{path}", self._headers, raw=True))
 
 
 class Registry:
@@ -670,7 +716,17 @@ def rust_bump(repo: Repo, crates: dict[str, str]) -> dict[str, str]:
             _checked(["cargo", "update", "--quiet", "-p", crate], cwd=work)
         if shutil.which("cargo-about") is None:
             _checked(
-                ["cargo", "install", "--quiet", "cargo-about", "--locked", "--features", "cli"]
+                [
+                    "cargo",
+                    "install",
+                    "--quiet",
+                    "cargo-about",
+                    "--version",
+                    CARGO_ABOUT,
+                    "--locked",
+                    "--features",
+                    "cli",
+                ]
             )
         _checked(["bash", "scripts/check_third_party_licenses.sh", "--update"], cwd=work)
         return {rel: (work / rel).read_text(encoding="utf-8") for rel in RUST_FILES}
@@ -686,6 +742,8 @@ class GhLike(Protocol):
     def request(self, method: str, path: str, body: Any = None) -> Any: ...
 
     def get(self, path: str) -> Any: ...
+
+    def text(self, path: str) -> str: ...
 
 
 @dataclass
@@ -722,7 +780,8 @@ class Train:
     _st: dict[str, State] = field(default_factory=dict)
     _targets: dict[str, dict[str, str] | None] = field(default_factory=dict)
     _newest: dict[str, tuple[str, datetime] | None] = field(default_factory=dict)
-    _login: dict[str, str] = field(default_factory=dict)
+    _user: dict[str, dict[str, Any]] = field(default_factory=dict)
+    _noop: dict[tuple[str, int], bool] = field(default_factory=dict)
     held: set[str] = field(default_factory=set)
 
     # -- reads --
@@ -755,16 +814,38 @@ class Train:
                     x for x in gh.get(f"/repos/{r.full}/releases?per_page=50") if self._admitted(x)
                 ],
                 open_prs=list(gh.get(f"/repos/{r.full}/pulls?state=open&per_page=100")),
-                closed_prs=list(
-                    gh.get(
-                        f"/repos/{r.full}/pulls?state=closed&sort=updated&direction=desc"
-                        f"&per_page=50"
-                    )
-                ),
+                closed_prs=self._closed_prs(key, gh),
                 bump_runs=runs(BUMP_WORKFLOW),
                 publish_runs=runs(PUBLISH_WORKFLOW),
             )
         return self._st[key]
+
+    def _closed_prs(self, key: str, gh: GhLike) -> list[dict[str, Any]]:
+        """Closed PRs, newest update first, until the page is older than both the window and the newest merged
+        train PR seen (a train PR merged later was updated later, so it cannot be further down)."""
+        r: Repo = self.repo(key)
+        out: list[dict[str, Any]] = []
+        for page in range(1, CLOSED_PAGES + 1):
+            prs: list[dict[str, Any]] = list(
+                gh.get(
+                    f"/repos/{r.full}/pulls?state=closed&sort=updated&direction=desc&per_page=100"
+                    f"&page={page}"
+                )
+            )
+            out += prs
+            merged: list[datetime] = [
+                parse_time(str(p["merged_at"]))
+                for p in out
+                if p.get("merged_at") and str(p["head"]["ref"]).startswith(BRANCH_PREFIX)
+            ]
+            last: datetime = (
+                parse_time(str(prs[-1].get("updated_at") or prs[-1]["created_at"]))
+                if prs
+                else self.S
+            )
+            if len(prs) < 100 or (last < self.S and merged and last < max(merged)):
+                break
+        return out
 
     def _admitted(self, rel: dict[str, Any]) -> bool:
         return (
@@ -894,22 +975,58 @@ class Train:
                     return True
         return False
 
-    def noop_bump_after(self, key: str, t: datetime) -> bool:
-        """A Release: Bump run after `t` finished without opening a release PR: nothing was releasable. (The
-        upstream Bump's `semantic-release --strict` exits 2 then, so the run concludes failure, not success.)
-        """
-        for run in self.st(key).bump_runs:
+    def noop_bump(self, key: str, run: dict[str, Any]) -> bool:
+        """Whether a completed Release: Bump run released nothing: it succeeded without opening a release PR, or
+        `semantic-release --strict version` failed it with "No release will be made" (exit 2). Any other end, or
+        a log that cannot be read, is not a no-op."""
+        cache: tuple[str, int] = (key, int(run["id"]))
+        if cache not in self._noop:
             started: datetime = parse_time(str(run["created_at"]))
-            if (
-                started > t
-                and run.get("status") == "completed"
-                and not any(
+            if run.get("conclusion") == "success":
+                self._noop[cache] = not any(
                     self.is_release_pr(key, p) and parse_time(str(p["created_at"])) >= started
                     for p in self.st(key).open_prs + self.st(key).closed_prs
                 )
-            ):
-                return True
-        return False
+            elif run.get("conclusion") == "failure":
+                self._noop[cache] = self._no_release_failure(key, int(run["id"]))
+            else:
+                self._noop[cache] = False
+        return self._noop[cache]
+
+    def _no_release_failure(self, key: str, run_id: int) -> bool:
+        r: Repo = self.repo(key)
+        gh: GhLike = self.gh(r)
+        try:
+            jobs: Any = gh.get(
+                f"/repos/{r.full}/actions/runs/{run_id}/jobs?filter=latest&per_page=100"
+            )
+            failed: list[dict[str, Any]] = [
+                j for j in jobs["jobs"] if j.get("conclusion") not in ("success", "skipped")
+            ]
+            for job in failed:
+                steps: list[Any] = [
+                    s.get("name")
+                    for s in job.get("steps") or []
+                    if s.get("conclusion") == "failure"
+                ]
+                if len(steps) != 1 or steps[0] not in VERSION_STEPS:
+                    return False
+                log: str = gh.text(f"/repos/{r.full}/actions/jobs/{job['id']}/logs")
+                if not NO_RELEASE.search(_ANSI.sub("", log)):
+                    return False
+            return bool(failed)
+        except ApiError as e:
+            self.say(f"{key}: cannot read Release: Bump run {run_id} ({e}); treated as not a no-op")
+            return False
+
+    def noop_bump_after(self, key: str, t: datetime) -> bool:
+        """A completed Release: Bump run after `t` released nothing (see noop_bump)."""
+        return any(
+            parse_time(str(run["created_at"])) > t
+            and run.get("status") == "completed"
+            and self.noop_bump(key, run)
+            for run in self.st(key).bump_runs
+        )
 
     def settling(self, key: str) -> bool:
         if key == "rs":
@@ -932,10 +1049,14 @@ class Train:
             out |= {p} | self.ancestors(p)
         return out
 
+    def user(self, r: Repo) -> dict[str, Any]:
+        """The token's user (read once per token)."""
+        if r.token_env not in self._user:
+            self._user[r.token_env] = dict(self.gh(r).get("/user"))
+        return self._user[r.token_env]
+
     def login(self, r: Repo) -> str:
-        if r.token_env not in self._login:
-            self._login[r.token_env] = str(self.gh(r).get("/user")["login"])
-        return self._login[r.token_env]
+        return str(self.user(r)["login"])
 
     def human_touched(self, key: str, pr: dict[str, Any]) -> bool:
         r: Repo = self.repo(key)
@@ -1035,8 +1156,7 @@ class Train:
             return {"number": 0, "head": {"ref": branch}}
         gh: GhLike = self.gh(r)
         login: str = self.login(r)
-        user: Any = gh.get("/user")
-        email: str = f"{user['id']}+{login}@users.noreply.github.com"
+        email: str = f"{self.user(r)['id']}+{login}@users.noreply.github.com"
         head: str = str(gh.get(f"/repos/{r.full}/git/ref/heads/{r.branch}")["object"]["sha"])
         tree: str = str(gh.get(f"/repos/{r.full}/git/commits/{head}")["tree"]["sha"])
         new_tree: Any = gh.request(
@@ -1117,6 +1237,7 @@ class Train:
         if tgt is None:
             if pr is not None and not self.human_touched(key, pr):
                 self.close(key, pr, "the pins are already updated")
+                self.close_others(key, pr, "the pins are already updated")
                 return f"closed #{pr['number']}"
             return "pins current"
         if self.cfg.registry_gate:
@@ -1131,19 +1252,23 @@ class Train:
                 return f"waiting for {', '.join(missing)} on PyPI"
         branch: str = branch_name(tgt)
         if pr is None:
-            if any(
-                str(p["head"]["ref"]) == branch and not p.get("merged_at")
-                for p in self.train_prs(key, "closed")
-            ):
+            r: Repo = self.repo(key)
+            closed: Any = self.gh(r).get(
+                f"/repos/{r.full}/pulls?state=closed&head={r.owner}:{branch}&per_page=100"
+            )
+            if any(not p.get("merged_at") and self._own_pr(key, p) for p in closed):
                 return f"{branch} was declined by a human"
             new: dict[str, Any] = self.open_bump_pr(key, tgt)
             return "dry run" if self.dry_run else f"opened #{new['number']}"
         if self.pins(key, str(pr["head"]["sha"])) == tgt:
+            self.close_others(key, pr, f"superseded by #{pr['number']}")
             return f"#{pr['number']} is current"
         if not self.human_touched(key, pr):
             new = self.open_bump_pr(key, tgt)
             self.close(key, pr, f"superseded by #{new['number']}")
+            self.close_others(key, pr, f"superseded by #{new['number']}")
             return f"superseded #{pr['number']} by #{new['number']}"
+        self.close_others(key, pr, f"superseded by #{pr['number']}")
         latest: list[datetime] = [
             n[1] for n in (self.newest_parent(p) for p in self.repo(key).parents) if n
         ]
@@ -1156,6 +1281,12 @@ class Train:
                 f"newer parent releases are out and a person changed bump PR #{pr['number']}",
             )
         return f"#{pr['number']} is stale and human-touched"
+
+    def close_others(self, key: str, keep: dict[str, Any], why: str) -> None:
+        """Close every open train PR older than `keep` that no person has changed."""
+        for other in self.train_prs(key, "open"):
+            if int(other["number"]) < int(keep["number"]) and not self.human_touched(key, other):
+                self.close(key, other, why)
 
     def newest_parent(self, key: str) -> tuple[str, datetime] | None:
         if key == "rs":
@@ -1290,17 +1421,22 @@ class Train:
         if pr0 is not None:
             self._ci_failed(key, pr0)
         for run in st.bump_runs + st.publish_runs:
-            if run.get("conclusion") == "failure" and self.in_w(parse_time(str(run["updated_at"]))):
-                self.slack.post(
-                    self.slack.payload(
-                        "workflow_error",
-                        r.full,
-                        f"{r.full}: {run['name']} failed",
-                        status="failed",
-                        reason=f"{run['name']} failed",
-                        link=str(run.get("html_url", "")),
-                    )
+            ended: str = RUN_ENDS.get(str(run.get("conclusion")), "")
+            if not ended or not self.in_w(parse_time(str(run["updated_at"]))):
+                continue
+            if run in st.bump_runs and self.noop_bump(key, run):
+                self.say(f"{key}: {run['name']} released nothing; not posted")
+                continue
+            self.slack.post(
+                self.slack.payload(
+                    "workflow_error",
+                    r.full,
+                    f"{r.full}: {run['name']} {ended}",
+                    status="failed",
+                    reason=f"{run['name']} {ended}",
+                    link=str(run.get("html_url", "")),
                 )
+            )
 
     def _new_model(self, rel: dict[str, Any], published: datetime) -> None:
         version: str = str(rel["tag_name"])
@@ -1386,7 +1522,14 @@ class Train:
             for p in self.st(k).open_prs + self.st(k).closed_prs
         )
 
+    def error(self, errors: dict[str, str], key: str, e: Exception) -> None:
+        """Annotate the run with `key`'s error; the annotation is how the next run knows it was failing."""
+        errors[key] = f"{type(e).__name__}: {e}".replace("\n", " ")[:500]
+        print(f"::warning title={ERROR_TITLE}::{key}: {errors[key]}")
+        self.log.append(f"{key}: ERROR {errors[key]}")
+
     def run(self) -> int:
+        """One poll. Only a failure to read this workflow's own runs fails the run (the window then stays put)."""
         self.T = self.now()
         runs: list[dict[str, Any]] = list(
             self.own.get(
@@ -1403,10 +1546,17 @@ class Train:
             f"Window ({_iso(self.S)}, {_iso(self.T)}], epoch {_iso(self.E)}, profile {self.cfg.name}"
             f"{', dry run' if self.dry_run else ''}; previously failing: {', '.join(sorted(prev)) or 'none'}"
         )
-        for key in ORDER:
-            self.notify_observed(key)  # an error here fails the run, so the window is not advanced
         errors: dict[str, str] = {}
         for key in ORDER:
+            try:
+                self.notify_observed(key)
+            except (
+                Exception
+            ) as e:  # noqa: BLE001 - one repository's error (an expired token) never stops the others
+                self.error(errors, key, e)
+        for key in ORDER:
+            if key in errors:
+                continue  # its state could not be read
             try:
                 steps: list[str] = []
                 if self.repo(key).parents:
@@ -1414,9 +1564,7 @@ class Train:
                 steps.append(self.kickoff(key))
                 self.say(f"{key}: {'; '.join(s for s in steps if s) or 'nothing to do'}")
             except Exception as e:  # noqa: BLE001 - one repository's error never stops the others
-                errors[key] = f"{type(e).__name__}: {e}".replace("\n", " ")[:500]
-                print(f"::warning title={ERROR_TITLE}::{key}: {errors[key]}")
-                self.log.append(f"{key}: ERROR {errors[key]}")
+                self.error(errors, key, e)
         for key in sorted(errors.keys() - prev):
             r: Repo = self.repo(key)
             self.slack.post(
