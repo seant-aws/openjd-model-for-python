@@ -1188,3 +1188,19 @@ def test_a_crash_is_posted_when_the_previous_run_that_ran_succeeded() -> None:
     assert rt.crash_should_post([dry, skipped, ok, failed], 9) is True
     assert rt.crash_should_post([skipped, failed, ok], 9) is False
     assert rt.crash_should_post([skipped], 9) is True
+
+
+def test_the_branch_of_a_merged_bump_pr_is_deleted_unless_an_open_pr_uses_it() -> None:
+    hub = Hub()
+    _merged_model_pr(hub)
+    hub.repo(MODEL)["refs"]["release-train/bump-1111bbbb"] = "merged1"
+    make(hub).run()
+    deletes = [p for m, p, _ in hub.writes if m == "DELETE" and MODEL in p]
+    assert deletes == [f"/repos/{MODEL}/git/refs/heads/release-train/bump-1111bbbb"]
+    hub = Hub()
+    _merged_model_pr(hub)
+    hub.repo(MODEL)["refs"]["release-train/bump-1111bbbb"] = "open1"
+    hub.repo(MODEL)["pulls"].append(pr(10, "release-train/bump-1111bbbb", MODEL, T))
+    hub.repo(MODEL)["commits"][10] = [{"author": {"login": "a-person"}}]  # so edge() keeps #10 open
+    make(hub).run()
+    assert [p for m, p, _ in hub.writes if m == "DELETE" and MODEL in p] == []
