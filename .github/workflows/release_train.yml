@@ -44,6 +44,9 @@ permissions:
 
 jobs:
   train:
+    # Disabled, the job is skipped and the run concludes skipped, so it never starts the next run's window: what
+    # happens while the train is disabled is posted once it is enabled again.
+    if: vars.RELEASE_TRAIN_ENABLED == 'true' || inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

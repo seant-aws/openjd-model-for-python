@@ -1166,3 +1166,25 @@ def test_slack_does_not_repeat_an_action_post_after_a_5xx() -> None:
         "link",
         "action",
     }
+
+
+def test_a_disabled_run_skips_the_job_so_it_never_starts_the_next_window() -> None:
+    # A disabled run that concluded success would become S, and events seen while the train was disabled would never
+    # be posted. With the job gated, the run concludes skipped, which window() does not count.
+    workflow: str = (Path(__file__).parents[1] / "workflows" / "release_train.yml").read_text()
+    job: str = workflow.split("\n  train:\n", 1)[1].split("\n    steps:", 1)[0]
+    assert "    if: vars.RELEASE_TRAIN_ENABLED == 'true' || inputs.dry_run\n" in job + "\n"
+    runs = [_own(1, T - timedelta(minutes=30)), _own(2, T - timedelta(minutes=10), "skipped")]
+    assert rt.window(runs, 9, T) == (T - timedelta(minutes=30), 1)
+
+
+def test_a_crash_is_posted_when_the_previous_run_that_ran_succeeded() -> None:
+    ok, skipped, failed = (
+        _own(3, T - timedelta(minutes=10)),
+        _own(4, T - timedelta(minutes=5), "skipped"),
+        _own(2, T - timedelta(minutes=20), "failure"),
+    )
+    dry = _own(5, T - timedelta(minutes=2), "failure", "Release train poll (dry run)")
+    assert rt.crash_should_post([dry, skipped, ok, failed], 9) is True
+    assert rt.crash_should_post([skipped, failed, ok], 9) is False
+    assert rt.crash_should_post([skipped], 9) is True
