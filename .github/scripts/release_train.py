@@ -1309,6 +1309,8 @@ class Train:
 
     def release_merged(self, key: str) -> str:
         m: dict[str, Any] | None = self.newest_merged_train_pr(key)
+        if m is not None:
+            self.delete_merged_branch(key, m)
         if (
             m is None
             or self.release_pr_open(key)
@@ -1321,6 +1323,15 @@ class Train:
             return ""
         self.dispatch(key)
         return f"dispatched Release: Bump for merged #{m['number']}"
+
+    def delete_merged_branch(self, key: str, m: dict[str, Any]) -> None:
+        """A merged bump PR's branch is deleted (the repository may not delete head branches on merge), unless an open
+        PR uses it."""
+        branch: str = str(m["head"]["ref"])
+        if any(str(p["head"]["ref"]) == branch for p in self.st(key).open_prs):
+            return
+        if self.branch_exists(key, branch):
+            self.delete_branch(key, branch)
 
     def kickoff(self, key: str) -> str:
         if key == "rs":
