@@ -60,4 +60,4 @@ jobs:
           git add CHANGELOG.md
           git commit -sm "chore(release): $NEXT"
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "bump/$NEXT"
-          gh pr create --base rt-ci --title "chore(release): $NEXT" --body-file "$RUNNER_TEMP/NEW_LOG.md"
+          gh pr create -R "$GITHUB_REPOSITORY" --base rt-ci --head "bump/$NEXT" --title "chore(release): $NEXT" --body-file "$RUNNER_TEMP/NEW_LOG.md"
