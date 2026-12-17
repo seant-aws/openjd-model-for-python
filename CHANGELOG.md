@@ -1,3 +1,11 @@
+## 0.25.0 (2026-12-17)
+
+
+### Features
+* rename the SymbolTable source keyword to base ([`aa16152`](https://github.com/seant-aws/openjd-model-for-python/commit/aa161523ef2686a9c9633c44480e9b2b4ef9b748))
+
+
+
 ## 0.24.1 (2026-12-16)
 
 
