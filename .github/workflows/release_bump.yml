@@ -36,7 +36,8 @@ jobs:
         with:
           python-version: "3.13"
 
-      - name: Open the release PR
+      # Named like the shared bump workflow's version step, which the release train reads to detect a no-op Bump.
+      - name: NextSemver
         env:
           FORCE_VERSION_BUMP: ${{ inputs.force_version_bump }}
           GH_TOKEN: ${{ github.token }}
