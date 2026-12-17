@@ -20,7 +20,7 @@ class TestSymbolTable:
         given["Test.Symtab2"] = 1
 
         # WHEN
-        result = SymbolTable(source=given)
+        result = SymbolTable(base=given)
 
         # THEN
         assert result.symbols == set(("Test.Symtab1", "Test.Symtab2"))
@@ -32,7 +32,7 @@ class TestSymbolTable:
         given = {"Test.Symtab1": "One", "Test.Symtab2": 1}
 
         # WHEN
-        result = SymbolTable(source=given)
+        result = SymbolTable(base=given)
 
         # THEN
         assert result.symbols == set(("Test.Symtab1", "Test.Symtab2"))
@@ -45,7 +45,7 @@ class TestSymbolTable:
 
         # THEN
         with pytest.raises(TypeError):
-            SymbolTable(source=given)  # type: ignore # Purpose is to check type validation
+            SymbolTable(base=given)  # type: ignore # Purpose is to check type validation
 
     @pytest.mark.parametrize("value", [0, 4, 7.4, "Value"])
     def test_add_value(self, value):
@@ -148,7 +148,7 @@ class TestSymbolTableExprHostRules:
         source = SymbolTable()
         source["Param.X"] = "10"
         source.expr_host_rules = []
-        copied = SymbolTable(source=source)
+        copied = SymbolTable(base=source)
         assert copied.expr_host_rules == []
         # It's a copy, not a shared list.
         assert copied.expr_host_rules is not source.expr_host_rules

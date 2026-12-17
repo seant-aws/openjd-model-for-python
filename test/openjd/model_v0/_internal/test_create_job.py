@@ -254,7 +254,7 @@ class TestInternalCreateJobResolvesFormatStrings:
             )
 
         model = Model(f1=f1, f2=f2)
-        symtab = SymbolTable(source={"Param.V": "ValueOfV"})
+        symtab = SymbolTable(base={"Param.V": "ValueOfV"})
         expected = ResolvedModel(f1="ValueOfV", f2=f2)
 
         # WHEN
@@ -283,7 +283,7 @@ class TestInternalCreateJobResolvesFormatStrings:
             )
 
         model = Model(f1=[f1, f1, f1], f2=f2)
-        symtab = SymbolTable(source={"Param.V": "ValueOfV"})
+        symtab = SymbolTable(base={"Param.V": "ValueOfV"})
         expected = TargetModel(f1=["ValueOfV", "ValueOfV", "ValueOfV"], f2=f2)
 
         # WHEN
@@ -313,7 +313,7 @@ class TestInternalCreateJobResolvesFormatStrings:
             )
 
         model = Model(f1=[f1, 12], f2=f2)
-        symtab = SymbolTable(source={"Param.V": "ValueOfV"})
+        symtab = SymbolTable(base={"Param.V": "ValueOfV"})
         expected = TargetModel(f1=["ValueOfV", 12], f2=f2)
 
         # WHEN
@@ -420,7 +420,7 @@ class TestInternalCreateJobAddsFields:
             )
 
         model = Model(name="Foo", type="INT")
-        symtab = SymbolTable(source={"Param.Foo": "FooValue"})
+        symtab = SymbolTable(base={"Param.Foo": "FooValue"})
         expected = TargetModel(name="Foo", type="INT", n1="FooValue")
 
         # WHEN
@@ -521,7 +521,7 @@ class TestInternalCreateJobExceptions:
             vv=-10, ff=FormatString("{{ Param.V }}", context=ModelParsingContext_v2023_09())
         )
         symtab = SymbolTable(
-            source={"Param.V": "{{ Foo.Bar"}  # a bad format string to fire an exception
+            base={"Param.V": "{{ Foo.Bar"}  # a bad format string to fire an exception
         )
 
         # WHEN
@@ -567,7 +567,7 @@ class TestInternalCreateJobExceptions:
             }
         )
         symtab = SymbolTable(
-            source={"Param.V": "{{ Foo.Bar"}  # a bad format string to fire an exception
+            base={"Param.V": "{{ Foo.Bar"}  # a bad format string to fire an exception
         )
 
         # WHEN
@@ -613,7 +613,7 @@ class TestInternalCreateJobExceptions:
             ]
         )
         symtab = SymbolTable(
-            source={"Param.V": "{{ Foo.Bar"}  # a bad format string to fire an exception
+            base={"Param.V": "{{ Foo.Bar"}  # a bad format string to fire an exception
         )
 
         # WHEN
@@ -674,7 +674,7 @@ class TestInternalCreateJobExceptions:
             ]
         )
         symtab = SymbolTable(
-            source={"Param.V": "not an integer"}  # a bad format string to fire an exception
+            base={"Param.V": "not an integer"}  # a bad format string to fire an exception
         )
 
         # WHEN
@@ -723,7 +723,7 @@ class TestInternalCreateJobExceptions:
             }
         )
         symtab = SymbolTable(
-            source={"Param.V": "not an integer"}  # a non-integer to fire an exception
+            base={"Param.V": "not an integer"}  # a non-integer to fire an exception
         )
 
         # WHEN

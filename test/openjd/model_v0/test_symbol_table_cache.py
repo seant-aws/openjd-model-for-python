@@ -172,7 +172,7 @@ class TestSymtabEngineTableCache:
         symtab = SymbolTable()
         symtab["Param.X"] = "10"
         original = symtab_to_expr_values(symtab, types=None)
-        derived = SymbolTable(source=symtab)
+        derived = SymbolTable(base=symtab)
         # The derived table builds its own engine table...
         assert symtab_to_expr_values(derived, types=None) is not original
         # ...and the original's cache entry is untouched.

@@ -3601,7 +3601,7 @@ class StepTemplate(OpenJDModel_v2023_09):
         with the EXPR extension enabled, so seeding them unconditionally does
         not change the behavior of non-EXPR templates.
         """
-        step_symtab = SymbolTable(source=symtab)
+        step_symtab = SymbolTable(base=symtab)
         step_symtab["Step.Name"] = str(self.name)
         if self.let:
             # Both imports are deferred: `openjd.expr` is the native extension,

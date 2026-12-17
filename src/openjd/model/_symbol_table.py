@@ -113,28 +113,28 @@ class SymbolTable:
     # to (version, value) pairs. Never copied to derived tables.
     _expr_eval_cache: Optional[dict]
 
-    def __init__(self, *, source: Optional[Union[SymbolTable, dict[str, Any]]] = None):
+    def __init__(self, *, base: Optional[Union[SymbolTable, dict[str, Any]]] = None):
         """Initialize the SymbolTable
 
         Args:
-            source (Optional[Union[SymbolTable, dict[str, Any]]], optional): If provided then this
-                gets initialized with the contents of the given source. Defaults to None.
+            base (Optional[Union[SymbolTable, dict[str, Any]]], optional): If provided then this
+                gets initialized with the contents of the given base table. Defaults to None.
         """
         self._table = dict()
         self._expr_types: dict[str, str] = _VersionedDict(self)
         self._expr_host_rules = None
         self._version = 0
         self._expr_eval_cache = None
-        if source is not None:
-            if isinstance(source, SymbolTable):
-                self._table.update(source._table)
-                self._expr_types.update(source._expr_types)
-                if source._expr_host_rules is not None:
-                    self._expr_host_rules = list(source._expr_host_rules)
-            elif isinstance(source, dict):
-                self._table.update(source)
+        if base is not None:
+            if isinstance(base, SymbolTable):
+                self._table.update(base._table)
+                self._expr_types.update(base._expr_types)
+                if base._expr_host_rules is not None:
+                    self._expr_host_rules = list(base._expr_host_rules)
+            elif isinstance(base, dict):
+                self._table.update(base)
             else:
-                raise TypeError(f"Cannot initialize with type {type(source)}")
+                raise TypeError(f"Cannot initialize with type {type(base)}")
 
     def _bump_version(self) -> None:
         self._version += 1

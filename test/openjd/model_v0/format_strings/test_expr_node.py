@@ -284,7 +284,7 @@ class TestSymbolTableExprTypesPreserved:
         st = SymbolTable()
         st["Param.X"] = "10"
         st.expr_types = {"Param.X": "INT"}
-        copied = SymbolTable(source=st)
+        copied = SymbolTable(base=st)
         assert copied.expr_types == {"Param.X": "INT"}
 
     def test_union_preserves_expr_types(self):
