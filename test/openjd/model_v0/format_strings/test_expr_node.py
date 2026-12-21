@@ -383,33 +383,33 @@ class TestHostRules:
 
 
 class TestFormatStringResolveValue:
-    """`FormatString.resolve_value` (RFC 0005/0006 typed resolution): a
+    """`FormatString.resolve_typed` (RFC 0005/0006 typed resolution): a
     whole-field `{{ ... }}` EXPR expression resolves to the engine's typed
     value; anything else falls back to ordinary string resolution."""
 
     def test_whole_field_returns_typed_value(self):
         fs = FormatString("{{ [1, 2, 3] }}", context=_ctx(["EXPR"]))
-        value = fs.resolve_value(symtab=SymbolTable())
+        value = fs.resolve_typed(symtab=SymbolTable())
         assert value.item() == [1, 2, 3]
 
     def test_whole_field_with_surrounding_whitespace(self):
         # Only-whitespace outside the braces still counts as whole-field.
         fs = FormatString("  {{ 1 + 2 }}  ", context=_ctx(["EXPR"]))
-        assert fs.resolve_value(symtab=SymbolTable()).item() == 3
+        assert fs.resolve_typed(symtab=SymbolTable()).item() == 3
 
     def test_multi_segment_falls_back_to_string_resolution(self):
         fs = FormatString("a={{ 1 + 2 }}", context=_ctx(["EXPR"]))
-        assert fs.resolve_value(symtab=SymbolTable()) == "a=3"
+        assert fs.resolve_typed(symtab=SymbolTable()) == "a=3"
 
     def test_no_expression_falls_back_to_string_resolution(self):
         fs = FormatString("plain text", context=_ctx(["EXPR"]))
-        assert fs.resolve_value(symtab=SymbolTable()) == "plain text"
+        assert fs.resolve_typed(symtab=SymbolTable()) == "plain text"
 
     def test_evaluation_error_raises_format_string_error(self):
         from openjd.model._format_strings._format_string import FormatStringError
 
         fs = FormatString("{{ Undefined.X + 1 }}", context=_ctx(["EXPR"]))
         with pytest.raises(FormatStringError) as excinfo:
-            fs.resolve_value(symtab=SymbolTable())
+            fs.resolve_typed(symtab=SymbolTable())
         msg = str(excinfo.value)
         assert "Undefined.X" in msg

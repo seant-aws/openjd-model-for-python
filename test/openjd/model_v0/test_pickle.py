@@ -148,8 +148,8 @@ class TestFormatStringPickleFaithfulness:
         assert type(reconstructed) is ArgString
         assert reconstructed.whole_field_expression() is not None
         symtab = SymbolTable()
-        original_value = original.resolve_value(symtab=symtab)
-        reconstructed_value = reconstructed.resolve_value(symtab=symtab)
+        original_value = original.resolve_typed(symtab=symtab)
+        reconstructed_value = reconstructed.resolve_typed(symtab=symtab)
         assert type(reconstructed_value) is type(original_value)
         assert str(reconstructed_value) == str(original_value)
         assert reconstructed.resolve(symtab=symtab) == original.resolve(symtab=symtab)

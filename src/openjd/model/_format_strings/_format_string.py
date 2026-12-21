@@ -193,7 +193,7 @@ class FormatString(DynamicConstrainedStr):
             return None
         return info
 
-    def resolve_value(self, *, symtab: SymbolTable, path_format: Optional[object] = None) -> Any:
+    def resolve_typed(self, *, symtab: SymbolTable, path_format: Optional[object] = None) -> Any:
         """Typed resolution of this format string (RFC 0005/0006).
 
         When the format string is a single whole-field ``{{ ... }}`` EXPR
