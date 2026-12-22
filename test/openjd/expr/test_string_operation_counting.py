@@ -99,10 +99,10 @@ class TestStringOperationCounting:
     def test_regex_search(self) -> None:
         """re_search() counts string ops on the input string and pattern."""
         result = parse_expression("re_search('a' * 500, r'b')").evaluate_with_metrics()
-        # __mul__: 1 + ceil(500/256)=2 = 3
-        # re_search: 1 + ceil((500+1)/256)=2 = 3
-        # total = 6, plus one operation that openjd-expr 0.18 charges re_search = 7
-        assert result.operation_count == 7
+        # openjd-expr 0.19 (openjd-rs#644) charges the regex compile, the search
+        # and its prefilter by estimated cost; upstream pins this expression at 78
+        # (tests/integration/test_string_operation_counting.rs). It was 7.
+        assert result.operation_count == 78
 
     def test_repr_sh_string(self) -> None:
         """repr_sh() on a string counts string ops."""

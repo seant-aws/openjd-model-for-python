@@ -218,8 +218,10 @@ class TestMemoryAccountingInOpenjdExpr0_10_1:  # noqa: N801
             pytest.param(
                 "['A' * 600000 for x in [1, 2, 3]]",
                 1500000,
-                1800576,
-                "^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
+                # openjd-expr 0.19 (openjd-rs#644) reports the iterable, the result's two
+                # elements and slots, and the third body's string, at that body.
+                1800712,
+                " ~~~~^~~~~~~~",
                 id="comprehension iterable charged once (0.10.0: 1800768)",
             ),
             pytest.param(

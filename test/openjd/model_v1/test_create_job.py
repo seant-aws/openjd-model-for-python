@@ -866,6 +866,43 @@ class TestCreateJob_2023_09:
         # THEN
         assert str(excinfo.value) == "Parameter 'Foo': value 5 is less than minimum 10"
 
+    def test_attached_environments_come_first_in_job_environments(self) -> None:
+        # openjd-model 0.19 creates the Job with the Environment Templates attached
+        # (Template Schemas §7.4): each attached ``environment`` is an Environment of
+        # the Job, ahead of the Job Template's ``jobEnvironments``. Before 0.19 the
+        # attachments only contributed parameter definitions.
+
+        # GIVEN
+        job_template = decode_job_template(
+            template={
+                "specificationVersion": "jobtemplate-2023-09",
+                "name": "Job",
+                "parameterDefinitions": [{"name": "A", "type": "STRING", "default": "a"}],
+                "jobEnvironments": [{"name": "JobEnv", "variables": {"X": "1"}}],
+                "steps": [
+                    {"name": "Step", "script": {"actions": {"onRun": {"command": "do something"}}}}
+                ],
+            },
+        )
+        env_template = decode_environment_template(
+            template={
+                "specificationVersion": "environment-2023-09",
+                "parameterDefinitions": [{"name": "B", "type": "STRING", "default": "b"}],
+                "environment": {"name": "QueueEnv", "variables": {"Y": "{{Param.B}}"}},
+            },
+        )
+
+        # WHEN
+        job = create_job(
+            job_template=job_template,
+            job_parameter_values={},
+            environment_templates=[env_template],
+        )
+
+        # THEN
+        assert [env.name for env in job.job_environments or []] == ["QueueEnv", "JobEnv"]
+        assert sorted(job.parameters) == ["A", "B"]
+
     def test_fails_to_instantiate(self) -> None:
         # GIVEN
         job_template = decode_job_template(

@@ -8,6 +8,7 @@ use pyo3_stub_gen::derive::*;
 
 use openjd_model::template::EnvironmentTemplate;
 use openjd_model::types::JobParameterInputValues;
+use openjd_model::AttachedEnvironmentTemplate;
 use openjd_model::JobParameterType;
 use openjd_model::PathParameterOptions;
 
@@ -56,6 +57,17 @@ fn extract_env_templates(
         .unwrap_or_default()
 }
 
+/// Attach each Environment Template, in the caller's order, with the
+/// positional default name (`EnvironmentTemplate[i]`) in messages.
+fn attach_env_templates(
+    env_templates: &[EnvironmentTemplate],
+) -> Vec<AttachedEnvironmentTemplate<'_>> {
+    env_templates
+        .iter()
+        .map(AttachedEnvironmentTemplate::new)
+        .collect()
+}
+
 #[cfg_attr(
     feature = "stub-gen",
     gen_stub_pyfunction(module = "openjd._openjd_rs")
@@ -69,6 +81,7 @@ pub(crate) fn py_create_job(
     validation_context: Option<&super::profile::PyValidationContext>,
 ) -> PyResult<PyJob> {
     let env_templates = extract_env_templates(environment_templates);
+    let attached = attach_env_templates(&env_templates);
 
     // Match the v0 (pure-Python) reference's behaviour: route the
     // caller-supplied parameter values through ``preprocess_job_parameters``
@@ -103,7 +116,7 @@ pub(crate) fn py_create_job(
     let params = openjd_model::preprocess_job_parameters(
         &job_template.inner,
         &input_values,
-        &env_templates,
+        &attached,
         &path_opts,
     )
     .map_err(model_err_to_py)?;
@@ -114,8 +127,11 @@ pub(crate) fn py_create_job(
         Some(vc) => vc.inner.clone(),
         None => job_template.inner.default_validation_context(),
     };
-    let job =
-        openjd_model::create_job(&job_template.inner, &params, &ctx).map_err(model_err_to_py)?;
+    // The Environment Templates are attached to the Job as well (openjd-model
+    // 0.19, Template Schemas §7.4): each one's `environment` is an Environment
+    // of the Job, listed before the Job Template's `jobEnvironments`.
+    let job = openjd_model::create_job(&job_template.inner, &attached, &params, &ctx)
+        .map_err(model_err_to_py)?;
     Ok(PyJob { inner: job })
 }
 
@@ -136,6 +152,7 @@ pub(crate) fn py_preprocess_job_parameters(
 ) -> PyResult<Py<PyDict>> {
     let input_values = extract_input_values(job_parameter_values)?;
     let env_templates = extract_env_templates(environment_templates);
+    let attached = attach_env_templates(&env_templates);
     // Pass ``job_template_dir`` through verbatim so the upstream
     // diagnostic ("The value supplied for the job template dir, X,
     // is not an absolute path.") names the path the caller actually
@@ -160,7 +177,7 @@ pub(crate) fn py_preprocess_job_parameters(
     let result = openjd_model::preprocess_job_parameters(
         &job_template.inner,
         &input_values,
-        &env_templates,
+        &attached,
         &path_opts,
     )
     .map_err(model_err_to_py)?;
@@ -186,7 +203,8 @@ pub(crate) fn py_merge_job_parameter_definitions(
     environment_templates: Option<Vec<PyEnvironmentTemplate>>,
 ) -> PyResult<Vec<Py<PyDict>>> {
     let env_templates = extract_env_templates(environment_templates);
-    let merged = openjd_model::merge_job_parameter_definitions(&job_template.inner, &env_templates)
+    let attached = attach_env_templates(&env_templates);
+    let merged = openjd_model::merge_job_parameter_definitions(&job_template.inner, &attached)
         .map_err(model_err_to_py)?;
 
     // Collect descriptions by parameter name. The upstream

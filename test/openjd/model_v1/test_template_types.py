@@ -225,6 +225,38 @@ class TestStepTemplate:
         assert attrs[0].anyOf[0].raw() == "linux"  # camelCase alias
         assert attrs[1].all_of[0].raw() == "x86_64"
 
+    def test_host_requirements_attribute_expression_form(self):
+        """With ENV_PARAMS an attribute's ``anyOf`` may be one ``{{ }}`` expression
+        in place of the list (Template Schemas §3.3.2, openjd-model 0.19). The
+        getters return that single ``FormatString``, not a list."""
+        t = decode_job_template(
+            template={
+                "specificationVersion": "jobtemplate-2023-09",
+                "extensions": ["EXPR", "ENV_PARAMS"],
+                "name": "T",
+                "parameterDefinitions": [
+                    {"name": "Os", "type": "LIST[STRING]", "default": ["linux"]}
+                ],
+                "steps": [
+                    {
+                        "name": "S",
+                        "hostRequirements": {
+                            "attributes": [
+                                {"name": "attr.worker.os.family", "anyOf": "{{ Param.Os }}"}
+                            ]
+                        },
+                        "script": {"actions": {"onRun": {"command": "echo"}}},
+                    }
+                ],
+            },
+            supported_extensions=["EXPR", "ENV_PARAMS"],
+        )
+        attr = t.steps[0].host_requirements.attributes[0]
+        assert isinstance(attr.any_of, FormatString)
+        assert attr.any_of.raw() == "{{ Param.Os }}"
+        assert attr.anyOf.raw() == "{{ Param.Os }}"
+        assert attr.all_of is None
+
     def test_step_environments(self):
         t = _job_template(
             steps=[
@@ -437,6 +469,18 @@ class TestPickle:
         loaded = pickle.loads(pickle.dumps(ar))
         assert loaded.name == ar.name
         assert [v.raw() for v in loaded.any_of] == ["linux"]
+
+    def test_attribute_requirement_expression_form(self):
+        """ENV_PARAMS lets ``anyOf`` / ``allOf`` be one ``{{ }}`` expression in place
+        of the list (openjd-model 0.19); the value stays a single ``FormatString``."""
+        ar = AttributeRequirement(
+            name=FormatString("attr.worker.os.family"),
+            all_of=FormatString("{{ Param.Os }}"),
+        )
+        loaded = pickle.loads(pickle.dumps(ar))
+        assert isinstance(loaded.all_of, FormatString)
+        assert loaded.all_of.raw() == "{{ Param.Os }}"
+        assert loaded.any_of is None
 
     def test_cancelation_mode_terminate(self):
         cm = CancelationMode(mode="TERMINATE")
