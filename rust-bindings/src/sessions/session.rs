@@ -761,9 +761,12 @@ impl PySession {
         let resolved = resolved_symtab.map(|st| st.inner.clone());
 
         self.dispatch(py, &[SessionState::Ready], move |rt, session| {
+            // No Environment parameter values (`ENV_PARAMS`): the binding
+            // does not take them yet, so `Env.Param.*` is unbound, as before.
             rt.block_on(session.enter_environment(
                 &env,
                 resolved.as_ref(),
+                None,
                 Some(&env_id),
                 os_env_vars.as_ref(),
             ))
