@@ -1,6 +1,8 @@
 # Fork testing only (not for upstream): "Release: Bump" on this fork's rt-ci branch. The same steps as the
-# upstream reusable bump, with the fork's branch and the default token: it opens a chore(release): X.Y.Z PR
-# against rt-ci, or fails (semantic-release --strict exits 2) when nothing is releasable. It never publishes.
+# upstream reusable bump, with the fork's branch: it opens a chore(release): X.Y.Z PR against rt-ci, or fails
+# (semantic-release --strict exits 2) when nothing is releasable. It never publishes. It pushes and opens the PR
+# with the CI_TOKEN secret (falling back to the default token when that is empty) so, as upstream, the release
+# PR's CI starts on its own: GitHub does not start workflows for events made with the default token.
 name: "Release: Bump"
 
 on:
@@ -30,6 +32,7 @@ jobs:
         with:
           ref: rt-ci
           fetch-depth: 0
+          token: ${{ secrets.CI_TOKEN || github.token }}
           persist-credentials: false
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -40,7 +43,7 @@ jobs:
       - name: NextSemver
         env:
           FORCE_VERSION_BUMP: ${{ inputs.force_version_bump }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.CI_TOKEN || github.token }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
