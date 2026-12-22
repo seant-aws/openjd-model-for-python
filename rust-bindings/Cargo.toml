@@ -33,7 +33,7 @@ extension-module = ["pyo3/extension-module"]
 stub-gen = ["pyo3-stub-gen"]
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
     "Win32_Foundation",
 ] }
 
