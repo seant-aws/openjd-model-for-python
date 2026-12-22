@@ -1,3 +1,14 @@
+## 0.26.0 (2026-12-22)
+
+
+### Features
+* rename FormatString.resolve_value to resolve_typed ([`5d0e3df`](https://github.com/seant-aws/openjd-model-for-python/commit/5d0e3df54376926e87f1772c34a2d81105739989))
+
+### Bug Fixes
+* port bindings to openjd-model 0.19 and openjd-sessions 0.13 ([`7221ded`](https://github.com/seant-aws/openjd-model-for-python/commit/7221ded22f7f7ebe5634f770988d02e3ec40201d))
+* use windows 0.101 to match openjd-sessions 0.13 ([`7221ded`](https://github.com/seant-aws/openjd-model-for-python/commit/7221ded22f7f7ebe5634f770988d02e3ec40201d))
+
+
 ## 0.25.1 (2026-12-18)
 
 
