@@ -1,5 +1,4 @@
 # Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
-# Fork test marker (release-train split E2E, 2026-12-31): no code change.
 
 __all__ = [
     "CompatibilityError",
