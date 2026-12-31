@@ -1,3 +1,11 @@
+## 0.27.0 (2026-12-31)
+
+
+### Features
+* mark a fork-test minor release (no API change) ([`5450b8a`](https://github.com/seant-aws/openjd-model-for-python/commit/5450b8ad52cf141e0f121f1749b279b0f17b1494))
+
+
+
 ## 0.26.0 (2026-12-22)
 
 
